@@ -36,8 +36,14 @@ def 정제(행들, 설정):
             버림["수치가 비어 있음"] += 1
             continue
 
+        문자열 = 원값.strip()
         try:
-            값 = int(원값)
+            if 문자열.endswith("시간"):
+                값 = round(float(문자열[:-2].strip()) * 60)
+            elif 문자열.endswith("분"):
+                값 = int(문자열[:-1].strip())
+            else:
+                값 = int(문자열)
         except ValueError:
             버림["숫자가 아님"] += 1
             continue
