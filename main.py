@@ -9,6 +9,8 @@
     13주차의 첫 번째 일입니다. 고치기 전에 「명세」부터 복원하세요.
 """
 import csv
+import sys
+from datetime import datetime
 
 import config
 
@@ -74,6 +76,59 @@ def 집계하기(남김):
     return 결과
 
 
+def 기간별_집계하기(남김, 시작일, 종료일):
+    """시작일과 종료일 사이의 행만 골라 분류별 합계를 계산한다."""
+    시작 = datetime.strptime(시작일, "%Y-%m-%d")
+    종료 = datetime.strptime(종료일, "%Y-%m-%d")
+
+    기간행 = []
+    for 날짜, 분류, 값 in 남김:
+        기록일 = datetime.strptime(날짜, "%Y-%m-%d")
+        if 시작 <= 기록일 <= 종료:
+            기간행.append((날짜, 분류, 값))
+
+    return 집계하기(기간행), 기간행
+
+
+def 기간_비교하기(남김, 설정, 첫째_시작, 첫째_종료, 둘째_시작, 둘째_종료):
+    """두 기간의 분류별 합계를 비교해서 출력한다."""
+    첫째, 첫째행 = 기간별_집계하기(남김, 첫째_시작, 첫째_종료)
+    둘째, 둘째행 = 기간별_집계하기(남김, 둘째_시작, 둘째_종료)
+
+    분류들 = sorted(set(첫째) | set(둘째))
+
+    print("[기간 비교]")
+    print("  기간 1: %s ~ %s (%d행)" % (첫째_시작, 첫째_종료, len(첫째행)))
+    print("  기간 2: %s ~ %s (%d행)" % (둘째_시작, 둘째_종료, len(둘째행)))
+    print()
+
+    for 분류 in 분류들:
+        첫째합계 = 첫째.get(분류, [0, 0, 0])[0]
+        둘째합계 = 둘째.get(분류, [0, 0, 0])[0]
+        차이 = 둘째합계 - 첫째합계
+        부호 = "+" if 차이 >= 0 else ""
+        print("  %-12s %10s %10s %10s %s" % (
+            분류,
+            format(첫째합계, ",") + 설정["단위"],
+            format(둘째합계, ",") + 설정["단위"],
+            부호 + format(차이, ",") + 설정["단위"],
+            "증가" if 차이 > 0 else "감소" if 차이 < 0 else "동일"))
+
+
+def 내보내기(집계결과, 설정, 경로="분석결과.csv"):
+    """분류별 합계 · 건수 · 최댓값을 새 CSV 파일로 저장한다."""
+    with open(경로, "w", encoding="utf-8-sig", newline="") as f:
+        기록 = csv.writer(f)
+        기록.writerow(["분류", "합계", "건수", "최댓값"])
+
+        합계 = {분류: 값[0] for 분류, 값 in 집계결과.items()}
+        for 분류 in sorted(합계, key=lambda k: -합계[k]):
+            값 = 집계결과[분류]
+            기록.writerow([분류, 값[0], 값[1], 값[2]])
+
+    print("결과를 %s 파일로 저장했습니다." % 경로)
+
+
 def 분석하고_출력하기(남김, 설정):
     """분류별 합계 · 건수 · 최댓값과 전체 평균을 화면에 찍는다."""
     단위 = 설정["단위"]
@@ -123,6 +178,26 @@ def main():
         " · ".join("%s %d" % (k, v) for k, v in 버림.items())))
 
     분석하고_출력하기(남김, 설정)
+
+    if len(sys.argv) >= 2:
+        기능 = sys.argv[1]
+
+        if 기능 == "compare":
+            if len(sys.argv) != 6:
+                print("사용법: python main.py compare 첫째시작일 첫째종료일 둘째시작일 둘째종료일")
+                return
+
+            try:
+                기간_비교하기(남김, 설정, sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5])
+            except ValueError:
+                print("날짜 형식은 YYYY-MM-DD로 입력하세요.")
+
+        elif 기능 == "export":
+            경로 = sys.argv[2] if len(sys.argv) >= 3 else "분석결과.csv"
+            내보내기(집계하기(남김), 설정, 경로)
+
+        else:
+            print("사용할 수 있는 기능: compare, export")
 
 
 if __name__ == "__main__":
